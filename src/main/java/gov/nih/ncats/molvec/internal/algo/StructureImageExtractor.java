@@ -2911,6 +2911,19 @@ public class StructureImageExtractor {
 					String val = tt.v().v();
 					List<ShapeWrapper> contains = tt.v().k();
 					ShapeWrapper parent=tt.k();
+					// Adjacent hash marks can be grouped with O as two vertical strokes.
+					if(val.matches("[oO][Il1]{2}") && contains.size()==3){
+						val="O";
+						parent=contains.get(0);
+						List<ShapeWrapper> hashMarks=contains.subList(1,contains.size());
+						likelyOCR.removeAll(hashMarks);
+						likelyOCRNonBond.removeAll(hashMarks);
+						likelyOCRAll.removeAll(hashMarks);
+						likelyOCRNumbers.removeAll(hashMarks);
+						for(ShapeWrapper mark:hashMarks){
+							new ArrayList<>(ctab.getAllNodesInsideShape(mark,0.1)).forEach(ctab::removeNodeAndEdges);
+						}
+					}
 					// The ambiguous curved glyph (~) can be C in a methyl label;
 					// the small subscript 3 is also easily mistaken for 5.
 					if(val.matches("~H[35]")){
@@ -5081,7 +5094,11 @@ public class StructureImageExtractor {
 				double wl=s.getCorrel();
 				//TODO: we need something for thick bonds which are _not_ strictly wedges, but are meant to be
 				//wedges.
-				if(s.getAverageThickness()>averageThickness*1.9){
+				// Short, sharply tapered wedges need not be twice as thick as plain bonds.
+				double thicknessRatio=Math.abs(wl)>0.9 && !e.isRingEdge()
+						&& (couldBeStereoCenter.test(e.getRealNode1()) || couldBeStereoCenter.test(e.getRealNode2()))
+						&& s.getOnPixels()>s.getArea()*0.75 ? 1.6 : 1.9;
+				if(s.getAverageThickness()>averageThickness*thicknessRatio){
 					if(s.getOnPixels()>s.getArea()*0.5 && s.pctOfHull()>0.5){
 						
 						double cutoff=WEDGE_LIKE_PEARSON_SCORE_CUTOFF;
@@ -5379,7 +5396,9 @@ public class StructureImageExtractor {
 			    .map(e->Tuple.of(e,e.getCenterPoint()))
 			    .filter(et->!centerOfExplicitDashes.stream().anyMatch(p->et.v().distance(p)<ctab.getAverageBondLength()*0.5))
 			    .map(t->t.k())
-			    .filter(e->e.getNeighborEdges().stream().anyMatch(ee->ee.getWedge()))
+				// Wedges meeting at an oxygen may specify two different stereocenters.
+			    .filter(e->e.getNeighborEdges().stream().anyMatch(ee->ee.getWedge()
+					&& ee.getRealNode1()==e.getRealNode1()))
 			    .forEach(e->{
 			    	//These edges are suspicious dashed edges
 			    	//which had little support, and seem to be over specified
@@ -6048,6 +6067,8 @@ public class StructureImageExtractor {
 		    });
 		
 		if(DEBUG)logState(59,"attempt to rescue ocr shapes which are around a node but may have been disconnected due to internal or external thresholding");
+
+		removeDuplicateCarbonylEndpoints(ctab);
 		
 		ctab.getNodes()
 			.stream()
@@ -6089,6 +6110,32 @@ public class StructureImageExtractor {
 	
 	
 	
+	static void removeDuplicateCarbonylEndpoints(ConnectionTable table){
+		boolean removed;
+		do{
+			removed=false;
+			for(Node oxygen:table.getNodes()){
+				if(!"O".equals(oxygen.getSymbol()) || oxygen.getCharge()!=0 || oxygen.getEdgeCount()!=2)continue;
+				Node carbonyl=oxygen.getNeighborNodes().stream()
+						.filter(t->t.v().getOrder()==2 && "C".equals(t.k().getSymbol()))
+						.map(t->t.k()).findFirst().orElse(null);
+				if(carbonyl==null || carbonyl.getEdgeCount()<3)continue;
+				Node duplicate=oxygen.getNeighborNodes().stream()
+						.filter(t->t.v().getOrder()==1 && "C".equals(t.k().getSymbol()))
+						.map(t->t.k()).filter(n->n.getEdgeCount()==1)
+						.filter(n->n.distanceTo(carbonyl)<table.getAverageBondLength()*0.35)
+						.findFirst().orElse(null);
+				if(duplicate!=null){
+					// Two strokes of the same carbonyl were kept as separate endpoints.
+					// Keep the connected carbonyl carbon and discard only the dangling copy.
+					table.removeNodeAndEdges(duplicate);
+					removed=true;
+					break;
+				}
+			}
+		}while(removed);
+	}
+
 	private void logState(int stepNum, String msg){
 		int stateNum = ctabRaw.size();		
 		System.out.println("STATE[" + stepNum + "," + stateNum + "]" + msg);
