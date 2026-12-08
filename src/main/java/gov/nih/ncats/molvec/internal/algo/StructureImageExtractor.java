@@ -4940,6 +4940,9 @@ public class StructureImageExtractor {
 				ctab.standardCleanEdges();
 			}
 			if(DEBUG)logState(39,"find and add floating dashed methyl groups, and tweak/assign dashed bonds that are well-behaved");
+			removeHashMarkTriangles(ctab, bestGuessOCR.entrySet().stream()
+					.filter(t->"/".equals(t.getValue()) || "\\".equals(t.getValue()))
+					.map(t->t.getKey().growShapeNPoly(2,12)).collect(Collectors.toList()));
 			
 			
 			//Not sure about this, sometimes want to do a final merge
@@ -6110,6 +6113,42 @@ public class StructureImageExtractor {
 	
 	
 	
+	private static void removeHashMarkTriangles(ConnectionTable table, List<ShapeWrapper> hashMarks){
+		// Compression/shadows can join neighboring hashes into a tiny triangle.
+		// Its two false endpoints must lie on an independently detected dashed bond
+		// and inside strokes recognized as slashes, rather than atom labels.
+		double abl=table.getAverageBondLength();
+		Set<Node> remove=new HashSet<>();
+		for(Edge dash:table.getEdges()){
+			if(!dash.getDashed() || dash.getOrder()!=1 || dash.getEdgeLength()<0.7*abl
+					|| dash.getEdgeLength()>1.4*abl)continue;
+			Line2D axis=dash.getLine();
+			for(Node center:Arrays.asList(dash.getRealNode1(),dash.getRealNode2())){
+				if(!"C".equals(center.getSymbol()) || center.getCharge()!=0 || center.getEdgeCount()<5)continue;
+				Node other=dash.getOtherNode(center);
+				List<Node> candidates=center.getNeighborNodes().stream()
+						.filter(t->t.v().getOrder()==1).map(t->t.k())
+						.filter(n->n!=other && "C".equals(n.getSymbol()) && n.getCharge()==0 && n.getEdgeCount()==2)
+						.filter(n->n.distanceTo(center)<0.85*abl)
+						.filter(n->axis.ptSegDist(n.getPoint())<0.25*abl)
+						.filter(n->n.distanceTo(center)>0.15*dash.getEdgeLength()
+								&& n.distanceTo(other)>0.15*dash.getEdgeLength())
+						.filter(n->hashMarks.stream().anyMatch(s->s.contains(n.getPoint())))
+						.collect(Collectors.toList());
+				for(int i=0;i<candidates.size();i++){
+					for(int j=i+1;j<candidates.size();j++){
+						Node a=candidates.get(i), b=candidates.get(j);
+						if(a.distanceTo(b)<0.45*abl && a.getBondTo(b).isPresent()){
+							remove.add(a);
+							remove.add(b);
+						}
+					}
+				}
+			}
+		}
+		remove.forEach(table::removeNodeAndEdges);
+	}
+
 	static void removeDuplicateCarbonylEndpoints(ConnectionTable table){
 		boolean removed;
 		do{
