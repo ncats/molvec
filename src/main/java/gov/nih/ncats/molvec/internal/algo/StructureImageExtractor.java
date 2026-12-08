@@ -2133,6 +2133,16 @@ public class StructureImageExtractor {
 					Node n1=e.getRealNode1();
 					
 					Node n2=e.getRealNode2();
+					// A hydrogen label can sit close to an unrelated ring vertex.
+					// Do not infer a second, short bond from the glyph's pixels.
+					if(e.getEdgeLength()<ctab.getAverageBondLength()*0.5 && Stream.of(n1,n2)
+							.filter(n->n.getEdgeCount()>0)
+							.anyMatch(n->likelyOCR.stream().filter(s->s.contains(n.getPoint()))
+									.anyMatch(s->Optional.ofNullable(ocrAttempt.get(s))
+											.filter(a->!a.isEmpty()).map(a->a.get(0).k()=='H').orElse(false)))){
+						toRemoveEdgesImmediately.add(e);
+						return;
+					}
 					if(intersectionNodes.stream().filter(p->p.distanceSq(n1.getPoint())<9).findAny().isPresent()){
 						if(n1.getEdgeCount()>=4){
 							toRemoveEdgesImmediately.add(e);
@@ -2901,6 +2911,11 @@ public class StructureImageExtractor {
 					String val = tt.v().v();
 					List<ShapeWrapper> contains = tt.v().k();
 					ShapeWrapper parent=tt.k();
+					// The ambiguous curved glyph (~) can be C in a methyl label;
+					// the small subscript 3 is also easily mistaken for 5.
+					if(val.matches("~H[35]")){
+						val="CH3";
+					}
 					
 					
 					if(val.contains("~")){
@@ -3261,6 +3276,12 @@ public class StructureImageExtractor {
 								//This is likely the source of lots of problems
 								ctab.mergeAllNodesInside(s, MAX_BOND_RATIO_FOR_MERGING_TO_OCR*ctab.getAverageBondLength(),(n)->{
 									if(sym.equals("H")){
+										// Keep neighboring unsaturated vertices outside the hydrogen glyph.
+										if(!s.contains(n.getPoint()) && n.getEdges().stream().anyMatch(e->e.getOrder()>1)
+												&& n.getNeighborNodes().stream()
+												.filter(t->!s.contains(t.k().getPoint())).count()>1){
+											return false;
+										}
 										Optional<Tuple<ShapeWrapper, Double>> findClosestShapeTo = GeomUtil.findClosestShapeWTo(ocrMeaningful, n.getPoint());
 										if(!findClosestShapeTo.isPresent() || findClosestShapeTo.get().k() !=s){
 											return false;

@@ -138,6 +138,13 @@ public class MoleculeTest {
 	@Parameterized.Parameters(name = "{0}")
 	public static List<Object[]> data(){
 		List<Object[]> list = new ArrayList<>();
+		list.add(new Object[]{"hydrogenNearRingVertex", new TestSpec("moleculeTest/SPU5UE5JV7.png", c->{
+			Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
+					new File(MoleculeTest.class.getResource("/moleculeTest/SPU5UE5JV7.mol").toURI()).toPath()),
+					java.nio.charset.StandardCharsets.UTF_8));
+			assertEquals(expected.getFormula(), c.getFormula());
+			assertEquals(Inchi.asStdInchi(expected).getKey(), Inchi.asStdInchi(c).getKey());
+		})});
 
 		list.add(new Object[]{"fluoxetineWikiTest", new TestSpec("moleculeTest/fluoxetine.png", c-> assertEquals("C17H18F3NO",c.getFormula()))});
 		list.add(new Object[]{"reallyHardPeptideTest", new TestSpec("moleculeTest/peptideFragment.png", c-> {
