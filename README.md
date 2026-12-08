@@ -142,6 +142,42 @@ String sdfileWithProperties = result.getSDfile(props).get();
  J Cheminform 12, 60 (2020).](https://doi.org/10.1186/s13321-020-00465-0)
  
  
+## Publishing to Maven Central
+
+Use the `release-signing` profile to publish through the Central Publisher Portal:
+
+```shell
+mvn -Prelease-signing clean deploy
+```
+
+The old `ossrh` profile and Nexus staging plugin are no longer used. The publishing
+plugin still uses the server ID `ossrh` for compatibility with existing Maven
+settings. On the publishing computer, configure that server in
+`~/.m2/settings.xml` with a **Central Portal user token**, rather than an old OSSRH
+token or your account password:
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>ossrh</id>
+      <username>YOUR_CENTRAL_TOKEN_USERNAME</username>
+      <password>YOUR_CENTRAL_TOKEN_PASSWORD</password>
+    </server>
+  </servers>
+</settings>
+```
+
+Merge this server entry into existing settings. Keep credentials out of the POM.
+The publishing computer also needs the release GPG private key and the existing
+`gpg.keyname` setting. If using Maven-managed GPG passphrases, the configured
+passphrase server ID must match `gpg.keyname`. The build signs the
+artifacts during `verify`. Uploads are validated in the Central Portal and require
+manual publication there unless automatic publication is explicitly enabled.
+
+See [Sonatype's Central publishing documentation](https://central.sonatype.org/publish/publish-portal-maven/)
+for creating a user token and completing publication.
+
 ## How to Report Issues
 
   You can report issues or feature requests either by creating issue tickets on our github page or
