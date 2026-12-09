@@ -313,6 +313,9 @@ public class StructureImageExtractor {
 	private static final double HASH_TRIANGLE_MIN_DASH_BOND_RATIO = 0.7;
 	private static final double HASH_TRIANGLE_MAX_DASH_BOND_RATIO = 1.4;
 	private static final int HASH_TRIANGLE_MIN_CENTER_DEGREE = 5;
+	private static final int HASH_TRIANGLE_MAX_ENDPOINT_DEGREE = 3;
+	private static final int HASH_TRIANGLE_OCR_PADDING_PX = 2;
+	private static final int HASH_TRIANGLE_OCR_PADDING_SIDES = 12;
 	private static final double HASH_TRIANGLE_MAX_ENDPOINT_DISTANCE_BOND_RATIO = 0.85;
 	private static final double HASH_TRIANGLE_MAX_AXIS_OFFSET_BOND_RATIO = 0.25;
 	private static final double HASH_TRIANGLE_MIN_TIP_CLEARANCE_FRACTION = 0.15;
@@ -1406,6 +1409,28 @@ public class StructureImageExtractor {
 		});
 		
 		
+		List<SulfateGroupRecovery.Group> sulfateGroups=SulfateGroupRecovery.find(ocrAttempt,bitmap,polygons,shape->{
+			List<Tuple<Character,Number>> reading=new ArrayList<>();
+			processOCRShape(socr[0],shape,bitmap,(s,rs)->reading.addAll(rs));
+			return reading;
+		});
+		Set<ShapeWrapper> sulfateGlyphs=sulfateGroups.stream().flatMap(g->g.glyphs().stream()).collect(Collectors.toSet());
+		new ArrayList<>(likelyOCRAll).stream().filter(s->!sulfateGlyphs.contains(s)
+				&& sulfateGroups.stream().anyMatch(g->g.containsBondStroke(s.centerOfBounds()))).forEach(s->{
+			likelyOCR.remove(s);
+			likelyOCRNonBond.remove(s);
+			likelyOCRAll.remove(s);
+			likelyOCRNumbers.remove(s);
+		});
+		for(SulfateGroupRecovery.Group group:sulfateGroups){
+			ocrAttempt.put(group.sulfur,group.sulfurReading);
+			for(ShapeWrapper glyph:group.glyphs()){
+				likelyOCR.add(glyph);
+				likelyOCRNonBond.add(glyph);
+				likelyOCRAll.add(glyph);
+			}
+		}
+		if(DEBUG)System.out.println("Sulfate groups: "+sulfateGroups.size());
 		// Recover a C touching its bond immediately after a recognized H3 label.
 		for(ShapeWrapper three:new ArrayList<>(likelyOCRNumbers)){
 			List<Tuple<Character,Number>> guess=ocrAttempt.get(three);
@@ -2958,6 +2983,8 @@ public class StructureImageExtractor {
 			List<List<ShapeWrapper>> ocrGroupList=GeomUtil.groupShapesIfClosestPointsMatchCriteriaSW(likelyOCRAll, t->{
 				Point2D[] pts=t.v();
 				ShapeWrapper[] shapes =t.k();
+				// These validated glyphs are separate atoms, not an abbreviation such as OOS.
+				if(sulfateGlyphs.contains(shapes[0]) || sulfateGlyphs.contains(shapes[1]))return false;
 
 				//Line2D l2 = new Line2D.Double(pts[0],pts[1]);
 				double dist=pts[0].distanceSq(pts[1]);
@@ -4216,6 +4243,7 @@ public class StructureImageExtractor {
 				}
 			}			
 			if(DEBUG)logState(27,"add atom labels and computable groups");
+			SulfateGroupRecovery.repair(ctab,sulfateGroups,bitmap);
 			pruneMethylLabelBonds(ctab,bestGuessOCR);
 			// Removing hash vertices must not discard a terminal halogen label.
 			for(Map.Entry<ShapeWrapper,String> label:bestGuessOCR.entrySet()){
@@ -5228,9 +5256,7 @@ public class StructureImageExtractor {
 			}
 			if(DEBUG)logState(39,"find and add floating dashed methyl groups, and tweak/assign dashed bonds that are well-behaved");
 			removeInteriorOxygenEndpoints(ctab);
-			removeHashMarkTriangles(ctab, bestGuessOCR.entrySet().stream()
-					.filter(t->"/".equals(t.getValue()) || "\\".equals(t.getValue()))
-					.map(t->t.getKey().growShapeNPoly(2,12)).collect(Collectors.toList()));
+			removeHashMarkTriangles(ctab, hashMarkShapes(bestGuessOCR));
 			
 			
 			//Not sure about this, sometimes want to do a final merge
@@ -6311,6 +6337,9 @@ public class StructureImageExtractor {
 		}
 		
 		
+		// Interior-vertex cleanup can expose a remaining hash triangle. Remove
+		// it before the final OCR rescue mistakes a slash for an atom label.
+		removeHashMarkTriangles(ctab, hashMarkShapes(bestGuessOCR));
 	//finally, it's worth a review of the skeleton to see if anything was missed
 		
 		double expectedOCRarea = likelyOCRNonBond.stream()
@@ -6366,6 +6395,7 @@ public class StructureImageExtractor {
 		if(DEBUG)logState(59,"attempt to rescue ocr shapes which are around a node but may have been disconnected due to internal or external thresholding");
 
 		removeDuplicateCarbonylEndpoints(ctab);
+		SulfateGroupRecovery.repair(ctab,sulfateGroups,bitmap);
 		// An amide carbonyl plus neighboring hashes can resemble an 8/B glyph.
 		// The neutral, four-valent center is carbon rather than boron.
 		ctab.getNodes().stream()
@@ -6418,6 +6448,7 @@ public class StructureImageExtractor {
 				ctab.addNode(shape.centerOfBounds()).setSymbol(atom.getSymbol()).setCharge(atom.getCharge());
 			}
 		});
+		BracketedCounterionRecovery.restore(ctab,bestGuessOCR,ocrAttempt,polygons,bitmap);
 		if(DEBUG)logState(60,"set aromatic bonds");
 	}
 	
@@ -6570,7 +6601,14 @@ public class StructureImageExtractor {
 		}
 	}
 
-	private static void removeHashMarkTriangles(ConnectionTable table, List<ShapeWrapper> hashMarks){
+	private static List<ShapeWrapper> hashMarkShapes(Map<ShapeWrapper,String> labels){
+		return labels.entrySet().stream()
+				.filter(t->"/".equals(t.getValue()) || "\\".equals(t.getValue()))
+				.map(t->t.getKey().growShapeNPoly(HASH_TRIANGLE_OCR_PADDING_PX,HASH_TRIANGLE_OCR_PADDING_SIDES))
+				.collect(Collectors.toList());
+	}
+
+	static void removeHashMarkTriangles(ConnectionTable table, List<ShapeWrapper> hashMarks){
 		// Compression/shadows can join neighboring hashes into a tiny triangle.
 		// Its two false endpoints must lie on an independently detected dashed bond
 		// and inside strokes recognized as slashes, rather than atom labels.
@@ -6585,7 +6623,7 @@ public class StructureImageExtractor {
 				Node other=dash.getOtherNode(center);
 				List<Node> candidates=center.getNeighborNodes().stream()
 						.filter(t->t.v().getOrder()==1).map(t->t.k())
-						.filter(n->n!=other && "C".equals(n.getSymbol()) && n.getCharge()==0 && n.getEdgeCount()==2)
+						.filter(n->n!=other && "C".equals(n.getSymbol()) && n.getCharge()==0 && n.getEdgeCount()<=HASH_TRIANGLE_MAX_ENDPOINT_DEGREE)
 						.filter(n->n.distanceTo(center)<HASH_TRIANGLE_MAX_ENDPOINT_DISTANCE_BOND_RATIO*abl)
 						.filter(n->axis.ptSegDist(n.getPoint())<HASH_TRIANGLE_MAX_AXIS_OFFSET_BOND_RATIO*abl)
 						.filter(n->n.distanceTo(center)>HASH_TRIANGLE_MIN_TIP_CLEARANCE_FRACTION*dash.getEdgeLength()
@@ -6595,7 +6633,9 @@ public class StructureImageExtractor {
 				for(int i=0;i<candidates.size();i++){
 					for(int j=i+1;j<candidates.size();j++){
 						Node a=candidates.get(i), b=candidates.get(j);
-						if(a.distanceTo(b)<HASH_TRIANGLE_MAX_BASE_LENGTH_BOND_RATIO*abl && a.getBondTo(b).isPresent()){
+						Set<Node> local=new HashSet<>(Arrays.asList(center,other,a,b));
+						if(a.distanceTo(b)<HASH_TRIANGLE_MAX_BASE_LENGTH_BOND_RATIO*abl && a.getBondTo(b).isPresent()
+								&& Stream.of(a,b).flatMap(n->n.getNeighborNodes().stream()).allMatch(t->local.contains(t.k()))){
 							remove.add(a);
 							remove.add(b);
 						}

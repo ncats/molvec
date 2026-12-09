@@ -140,6 +140,8 @@ public class MoleculeTest {
 	public static List<Object[]> data(){
 		List<Object[]> list = new ArrayList<>();
 		for(String[] files:new String[][]{
+				{"K88H5VH59C.png","K88H5VH59C.mol"},
+				{"K88H5VH59C.browser.jpg","K88H5VH59C.mol"},
 				{"HX2YJ5Z225.png","HX2YJ5Z225.mol"},
 				{"4LG8TX93ZE.png","4LG8TX93ZE.mol"},
 				{"3F3PH4SV2K.png","3F3PH4SV2K.mol"},
