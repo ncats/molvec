@@ -2410,6 +2410,36 @@ public class StructureImageExtractor {
 			}
 			if(DEBUG)logState(18,"merge very close nodes if there were more intersections computed");
 
+			// A fluorine stem may touch its bond and become part of the molecular
+			// polygon. Use other F labels to size a crop around short terminal stems.
+			List<ShapeWrapper> fluorines=likelyOCR.stream()
+					.filter(s->ocrAttempt.containsKey(s) && !ocrAttempt.get(s).isEmpty()
+							&& ocrAttempt.get(s).get(0).k()=='F').collect(Collectors.toList());
+			if(!fluorines.isEmpty()){
+				double fw=fluorines.stream().mapToDouble(ShapeWrapper::getWidth).average().getAsDouble();
+				double fh=fluorines.stream().mapToDouble(ShapeWrapper::getHeight).average().getAsDouble();
+				for(Edge edge:ctab.getEdges()){
+					Node top=edge.getRealNode1(), bottom=edge.getRealNode2();
+					if(top.getPoint().getY()>bottom.getPoint().getY()){
+						Node swap=top; top=bottom; bottom=swap;
+					}
+					if(top.getEdgeCount()!=1 || bottom.getEdgeCount()!=2
+							|| edge.getEdgeLength()<fh*0.5 || edge.getEdgeLength()>fh*1.2
+							|| Math.abs(top.getPoint().getX()-bottom.getPoint().getX())>fh*0.15)continue;
+					ShapeWrapper crop=ShapeWrapper.of(new Rectangle2D.Double(
+							top.getPoint().getX()-1,top.getPoint().getY()-2,fw+2,fh+2));
+					processOCRShape(socr[0],crop,bitmap,(shape,potential)->{
+						if(!potential.isEmpty() && potential.get(0).k()=='F'
+								&& potential.get(0).v().doubleValue()>0.85){
+							ocrAttempt.put(shape,potential);
+							likelyOCR.add(shape);
+							likelyOCRNonBond.add(shape);
+							likelyOCRAll.add(shape);
+						}
+					});
+				}
+			}
+
 			//This is probably where we try to add some missed OCR based on the nodes
 
 			//1. Find all nodes that aren't in likely OCR shapes
@@ -3974,6 +4004,7 @@ public class StructureImageExtractor {
 				}
 			}			
 			if(DEBUG)logState(27,"add atom labels and computable groups");
+			restoreCarbonylConnections(ctab,linesJoined);
 			
 			
 			ctab.getNodes()
@@ -6143,6 +6174,36 @@ public class StructureImageExtractor {
 	
 	
 	
+	private static void restoreCarbonylConnections(ConnectionTable table, List<LineWrapper> segments){
+		// Carbonyl strokes can displace the perceived carbon slightly from the
+		// junction on a longer segment. Recover its bond to a separate fragment
+		// only when both carbons have one free valence and the segment spans them.
+		double abl=table.getAverageBondLength();
+		for(Node carbonyl:table.getNodes()){
+			if(!"C".equals(carbonyl.getSymbol()) || carbonyl.getCharge()!=0
+					|| carbonyl.getEdgeCount()!=2 || carbonyl.getValanceTotal()!=3
+					|| !carbonyl.getNeighborNodes().stream().anyMatch(t->t.v().getOrder()==2
+							&& "O".equals(t.k().getSymbol())))continue;
+			List<Node> component=table.getDisconnectedNodeSets().stream()
+					.filter(nodes->nodes.contains(carbonyl)).findFirst().get();
+			for(Node other:table.getNodes()){
+				if(component.contains(other) || !"C".equals(other.getSymbol()) || other.getCharge()!=0
+						|| other.getEdgeCount()!=3 || other.getValanceTotal()!=3)continue;
+				double distance=carbonyl.distanceTo(other);
+				if(distance<abl*0.7 || distance>abl*1.3)continue;
+				Line2D bond=new Line2D.Double(carbonyl.getPoint(),other.getPoint());
+				boolean supported=segments.stream().anyMatch(s->s.length()>distance*0.8
+						&& s.getLine().ptSegDist(carbonyl.getPoint())<abl*0.2
+						&& s.getLine().ptSegDist(other.getPoint())<abl*0.2
+						&& Math.abs(GeomUtil.cosTheta(s.getLine(),bond))>0.98);
+				if(supported && table.getBondsThatCross(carbonyl,other).isEmpty()){
+					table.addEdge(carbonyl.getIndex(),other.getIndex(),1);
+					break;
+				}
+			}
+		}
+	}
+
 	private static void removeHashMarkTriangles(ConnectionTable table, List<ShapeWrapper> hashMarks){
 		// Compression/shadows can join neighboring hashes into a tiny triangle.
 		// Its two false endpoints must lie on an independently detected dashed bond

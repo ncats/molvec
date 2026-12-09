@@ -139,6 +139,17 @@ public class MoleculeTest {
 	@Parameterized.Parameters(name = "{0}")
 	public static List<Object[]> data(){
 		List<Object[]> list = new ArrayList<>();
+		for(String[] files:new String[][]{
+				{"3F3PH4SV2K.png","3F3PH4SV2K.mol"},
+				{"abc.png","WU4EE5PP38.mol"}}){
+			list.add(new Object[]{"attachedFluorineOrMissingCarbonylBond-"+files[0], new TestSpec("moleculeTest/"+files[0], c->{
+				Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
+						new File(MoleculeTest.class.getResource("/moleculeTest/"+files[1]).toURI()).toPath()),
+						java.nio.charset.StandardCharsets.UTF_8));
+				assertEquals(expected.getFormula(), c.getFormula());
+				assertEquals(Inchi.asStdInchi(expected).getKey(), Inchi.asStdInchi(c).getKey());
+			})});
+		}
 		list.add(new Object[]{"overlappingAmineHydrochloride", new TestSpec("moleculeTest/R4D6UE52NG.png", c->{
 			Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
 					new File(MoleculeTest.class.getResource("/moleculeTest/R4D6UE52NG.mol").toURI()).toPath()),
