@@ -182,6 +182,8 @@ public class StructureImageExtractor {
 
 	//This number is likely one of the most important to adjust.
 	//It may have to have some changes done to the algorithm using it too
+	// ratio of the distance from a point to the edge of a recognized shape (e.g., letter) to the average bond length
+	// when a point is within the calculated tolerance, merge it with the shape
 	private final double MAX_BOND_RATIO_FOR_MERGING_TO_OCR=0.28;
 	
 	private final double MAX_BOND_RATIO_FOR_LINES_CONSIDERED_FOR_POSITIONING_OCR=MAX_BOND_RATIO_FOR_MERGING_TO_OCR;
@@ -214,6 +216,111 @@ public class StructureImageExtractor {
 	private final boolean DO_HEX_GRID_MICRO_ALIGNMENT = true;
 	
 	
+	// Empirical recognition thresholds. Keep equal values separate when they tune different rules.
+
+	// Methyl recovery: proportions are relative to the neighboring H glyph.
+	private static final double METHYL_MAX_SUBSCRIPT_GAP_HEIGHT_RATIO = 0.5;
+	private static final double METHYL_MAX_SUBSCRIPT_HEIGHT_RATIO = 0.85;
+	private static final double METHYL_CROP_GAP_HEIGHT_RATIO = 0.1;
+	private static final double METHYL_MIN_OCR_CONFIDENCE = 0.7;
+
+	// Attached fluorine recovery: stem dimensions relative to known F glyphs; crop offsets in pixels.
+	private static final double FLUORINE_MIN_STEM_HEIGHT_RATIO = 0.5;
+	private static final double FLUORINE_MAX_STEM_HEIGHT_RATIO = 1.2;
+	private static final double FLUORINE_MAX_STEM_DRIFT_HEIGHT_RATIO = 0.15;
+	private static final int FLUORINE_CROP_LEFT_PADDING_PX = 1;
+	private static final int FLUORINE_CROP_TOP_PADDING_PX = 2;
+	private static final int FLUORINE_CROP_SIZE_PADDING_PX = 2;
+	private static final double FLUORINE_MIN_OCR_CONFIDENCE = 0.85;
+
+	// Hash groups: BOND_RATIO uses average bond length; cosines compare stroke and axis directions.
+	private static final double HASH_MAX_STROKE_LENGTH_BOND_RATIO = 0.95;
+	private static final double HASH_MAX_AMBIGUOUS_OCR_CONFIDENCE = 0.9;
+	private static final double HASH_MIN_HORIZONTAL_STROKE_ASPECT_RATIO = 1.2;
+	private static final int HASH_MIN_VERTICAL_STROKE_ASPECT_RATIO = 2;
+	private static final double HASH_MIN_VERTICAL_STROKE_FILL_FRACTION = 0.65;
+	private static final double HASH_MIN_CENTER_SPACING_BOND_RATIO = 0.07;
+	private static final double HASH_MAX_CENTER_SPACING_BOND_RATIO = 0.4;
+	private static final double HASH_MIN_BAR_PARALLEL_COSINE = 0.9;
+	private static final double HASH_MAX_BAR_AXIS_COSINE = 0.4;
+	private static final int HASH_MIN_STROKES = 3;
+	private static final double HASH_MIN_GROUP_LENGTH_BOND_RATIO = 0.3;
+	private static final double HASH_MAX_GROUP_LENGTH_BOND_RATIO = 1.1;
+	private static final double HASH_MAX_CENTER_AXIS_OFFSET_BOND_RATIO = 0.1;
+	private static final double HASH_MAX_CLEANUP_BAR_AXIS_COSINE = 0.75;
+	private static final double HASH_MIN_PRESERVED_SOLID_BOND_RATIO = 0.65;
+
+	// Crowded methyl labels: crop positions and sizes relative to glyph height.
+	private static final double METHYL_SUBSCRIPT_TOP_HEIGHT_RATIO = 0.7;
+	private static final double METHYL_SUBSCRIPT_CROP_WIDTH_RATIO = 0.5;
+	private static final double METHYL_SUBSCRIPT_CROP_HEIGHT_RATIO = 0.6;
+	private static final double CROWDED_METHYL_LEFT_HEIGHT_RATIO = 0.4;
+	private static final double CROWDED_METHYL_TOP_HEIGHT_RATIO = 0.55;
+	private static final int RECOVERED_GLYPH_PADDING_PX = 2;
+
+	// Hydrochloride labels: proportions relative to the neighboring H or C glyph.
+	private static final double HYDROCHLORIDE_MIN_MERGED_GLYPH_HEIGHT_RATIO = 1.2;
+	private static final double HYDROCHLORIDE_MAX_STEM_GAP_WIDTH_RATIO = 0.5;
+	private static final double HYDROCHLORIDE_MAX_STEM_WIDTH_HEIGHT_RATIO = 0.25;
+	private static final double HYDROCHLORIDE_MAX_STEM_ALIGNMENT_HEIGHT_RATIO = 0.2;
+
+	// Terminal halogen recovery: hash support for a missing bond.
+	private static final double HALOGEN_MAX_RECOVERY_BOND_RATIO = 1.4;
+	private static final double HALOGEN_MAX_HASH_AXIS_OFFSET_BOND_RATIO = 0.15;
+
+	// Short wedges: require strong taper and pixel support before relaxing the thickness threshold.
+	private static final double SHORT_WEDGE_MIN_TAPER_CORRELATION = 0.9;
+	private static final double SHORT_WEDGE_MIN_FILL_FRACTION = 0.75;
+	private static final double SHORT_WEDGE_MIN_THICKNESS_RATIO = 1.6;
+	private static final double WEDGE_MIN_THICKNESS_RATIO = 1.9;
+
+	// Dashed hydroxyl recovery: samples are one pixel apart; fractions use the full sampled bond length.
+	private static final int DASH_GAPS_MIN_LINE_LENGTH_PX = 15;
+	private static final int DASH_GAPS_START_TRIM_PX = 3;
+	private static final int DASH_GAPS_MIN_RUN_LENGTH_PX = 2;
+	private static final int DASH_GAPS_MIN_WHITE_RUNS = 2;
+	private static final double DASH_GAPS_MIN_BLACK_FRACTION = 0.3;
+	private static final double DASH_GAPS_MAX_BLACK_FRACTION = 0.8;
+	private static final double DASH_GAPS_MAX_BLACK_RUN_FRACTION = 0.4;
+	private static final double DASH_GAPS_MAX_WHITE_RUN_FRACTION = 0.3;
+	private static final int DASH_GAPS_END_TRIM_PX = 2;
+	private static final int DASH_GAPS_MIN_BLACK_RUNS = 3;
+
+	// Duplicate oxygen endpoints: distances relative to the real bond or average bond length.
+	private static final double OXYGEN_MAX_INTERIOR_ENDPOINT_FRACTION = 0.75;
+	private static final double OXYGEN_MAX_INTERIOR_AXIS_OFFSET_BOND_RATIO = 0.15;
+
+	// Hydroxyl endpoint merging: BOND_RATIO uses average bond length.
+	private static final double HYDROXYL_MAX_ENDPOINT_MERGE_BOND_RATIO = 0.6;
+	private static final double HYDROXYL_MIN_REPAIRED_BOND_RATIO = 0.7;
+	private static final double HYDROXYL_MAX_REPAIRED_BOND_RATIO = 1.4;
+	private static final double HYDROXYL_MAX_GHOST_POSITION_FRACTION = 0.75;
+	private static final double HYDROXYL_MAX_GHOST_AXIS_OFFSET_BOND_RATIO = 0.15;
+
+	// Carbonyl endpoint merging: close endpoints merge directly; farther ones require a transverse gap.
+	private static final double CARBONYL_MAX_ENDPOINT_MERGE_BOND_RATIO = 0.55;
+	private static final double CARBONYL_DIRECT_ENDPOINT_MERGE_BOND_RATIO = 0.35;
+	private static final double CARBONYL_MAX_ENDPOINT_GAP_COSINE = 0.35;
+
+	// Carbonyl reconnection: require a nearby fragment and an aligned supporting image segment.
+	private static final double CARBONYL_MIN_RECONNECTION_BOND_RATIO = 0.7;
+	private static final double CARBONYL_MAX_RECONNECTION_BOND_RATIO = 1.3;
+	private static final double CARBONYL_MIN_SUPPORT_SEGMENT_LENGTH_RATIO = 0.8;
+	private static final double CARBONYL_MAX_SUPPORT_OFFSET_BOND_RATIO = 0.2;
+	private static final double CARBONYL_MIN_SUPPORT_ALIGNMENT_COSINE = 0.98;
+
+	// Hash triangle cleanup: size and position limits relative to average bond length or the dashed bond.
+	private static final double HASH_TRIANGLE_MIN_DASH_BOND_RATIO = 0.7;
+	private static final double HASH_TRIANGLE_MAX_DASH_BOND_RATIO = 1.4;
+	private static final int HASH_TRIANGLE_MIN_CENTER_DEGREE = 5;
+	private static final double HASH_TRIANGLE_MAX_ENDPOINT_DISTANCE_BOND_RATIO = 0.85;
+	private static final double HASH_TRIANGLE_MAX_AXIS_OFFSET_BOND_RATIO = 0.25;
+	private static final double HASH_TRIANGLE_MIN_TIP_CLEARANCE_FRACTION = 0.15;
+	private static final double HASH_TRIANGLE_MAX_BASE_LENGTH_BOND_RATIO = 0.45;
+
+	// Dangling carbonyl duplicates: maximum separation from the connected carbonyl carbon.
+	private static final double CARBONYL_MAX_DANGLING_ENDPOINT_BOND_RATIO = 0.35;
+
 	public static double THRESH_STDEV = 1.2;
 	private static double THRESH_STDEV_RESIZE = 1.9;
 	private static double TOO_WASHED_STDEV = -1.0;
@@ -1299,6 +1406,31 @@ public class StructureImageExtractor {
 		});
 		
 		
+		// Recover a C touching its bond immediately after a recognized H3 label.
+		for(ShapeWrapper three:new ArrayList<>(likelyOCRNumbers)){
+			List<Tuple<Character,Number>> guess=ocrAttempt.get(three);
+			if(guess==null || guess.isEmpty() || guess.get(0).k()!='3')continue;
+			ShapeWrapper h=likelyOCR.stream().filter(s->ocrAttempt.containsKey(s)
+					&& !ocrAttempt.get(s).isEmpty() && ocrAttempt.get(s).get(0).k()=='H')
+					.filter(s->three.getBounds().getMinX()>s.getBounds().getMaxX()
+							&& three.getBounds().getMinX()-s.getBounds().getMaxX()<s.getHeight()*METHYL_MAX_SUBSCRIPT_GAP_HEIGHT_RATIO
+							&& three.centerOfBounds().getY()>s.centerOfBounds().getY()
+							&& three.getHeight()<s.getHeight()*METHYL_MAX_SUBSCRIPT_HEIGHT_RATIO).findFirst().orElse(null);
+			if(h==null)continue;
+			ShapeWrapper crop=ShapeWrapper.of(new Rectangle2D.Double(
+					three.getBounds().getMaxX()+h.getHeight()*METHYL_CROP_GAP_HEIGHT_RATIO,h.getBounds().getMinY(),
+					h.getHeight(),h.getHeight()));
+			if(likelyOCRAll.stream().anyMatch(s->s.contains(crop.centerOfBounds())))continue;
+			processOCRShape(socr[0],crop,bitmap,(shape,potential)->{
+				if(!potential.isEmpty() && Character.toUpperCase(potential.get(0).k())=='C'
+						&& potential.get(0).v().doubleValue()>METHYL_MIN_OCR_CONFIDENCE){
+					ocrAttempt.put(shape,potential);
+					likelyOCR.add(shape);
+					likelyOCRNonBond.add(shape);
+					likelyOCRAll.add(shape);
+				}
+			});
+		}
 		double averageHeightOCR1=likelyOCR.stream()
 				.map(ShapeWrapper::getBounds)
 				.filter(Objects::nonNull)
@@ -2424,13 +2556,13 @@ public class StructureImageExtractor {
 						Node swap=top; top=bottom; bottom=swap;
 					}
 					if(top.getEdgeCount()!=1 || bottom.getEdgeCount()!=2
-							|| edge.getEdgeLength()<fh*0.5 || edge.getEdgeLength()>fh*1.2
-							|| Math.abs(top.getPoint().getX()-bottom.getPoint().getX())>fh*0.15)continue;
+							|| edge.getEdgeLength()<fh*FLUORINE_MIN_STEM_HEIGHT_RATIO || edge.getEdgeLength()>fh*FLUORINE_MAX_STEM_HEIGHT_RATIO
+							|| Math.abs(top.getPoint().getX()-bottom.getPoint().getX())>fh*FLUORINE_MAX_STEM_DRIFT_HEIGHT_RATIO)continue;
 					ShapeWrapper crop=ShapeWrapper.of(new Rectangle2D.Double(
-							top.getPoint().getX()-1,top.getPoint().getY()-2,fw+2,fh+2));
+							top.getPoint().getX()-FLUORINE_CROP_LEFT_PADDING_PX,top.getPoint().getY()-FLUORINE_CROP_TOP_PADDING_PX,fw+FLUORINE_CROP_SIZE_PADDING_PX,fh+FLUORINE_CROP_SIZE_PADDING_PX));
 					processOCRShape(socr[0],crop,bitmap,(shape,potential)->{
 						if(!potential.isEmpty() && potential.get(0).k()=='F'
-								&& potential.get(0).v().doubleValue()>0.85){
+								&& potential.get(0).v().doubleValue()>FLUORINE_MIN_OCR_CONFIDENCE){
 							ocrAttempt.put(shape,potential);
 							likelyOCR.add(shape);
 							likelyOCRNonBond.add(shape);
@@ -2762,6 +2894,55 @@ public class StructureImageExtractor {
 										})
 										.collect(Collectors.toList());
 			
+			// Hash strokes may themselves have weak OCR guesses such as N or e.
+			// Recognize their parallel bars and aligned centers before grouping text.
+			Map<ShapeWrapper,LineWrapper> hashAxes=new HashMap<>();
+			List<ShapeWrapper> hashStrokes=polygons.stream()
+					.filter(s->s.findLongestSplittingLine().length()<ctab.getAverageBondLength()*HASH_MAX_STROKE_LENGTH_BOND_RATIO)
+					.filter(s->{
+						List<Tuple<Character,Number>> match=ocrAttempt.get(s);
+						return match==null || match.isEmpty()
+								|| (match.get(0).v().doubleValue()<HASH_MAX_AMBIGUOUS_OCR_CONFIDENCE
+										&& (((match.get(0).k()=='e' || match.get(0).k()=='`') && s.getWidth()>s.getHeight()*HASH_MIN_HORIZONTAL_STROKE_ASPECT_RATIO)
+												|| (match.get(0).k()=='N' && s.getHeight()>s.getWidth()*HASH_MIN_VERTICAL_STROKE_ASPECT_RATIO
+														&& bitmap.getLazyCrop(s.getShape()).fractionPixelsOn()>HASH_MIN_VERTICAL_STROKE_FILL_FRACTION)))
+								|| computeCharType(match.get(0))==CharType.BondLikely
+								|| computeCharType(match.get(0))==CharType.VerticalBondLikely;
+					}).collect(Collectors.toList());
+			GeomUtil.groupThings(hashStrokes,t->{
+				LineWrapper a=t.k().findLongestSplittingLine(), b=t.v().findLongestSplittingLine();
+				LineWrapper axis=LineWrapper.of(new Line2D.Double(t.k().centerOfBounds(),t.v().centerOfBounds()));
+				return axis.length()>ctab.getAverageBondLength()*HASH_MIN_CENTER_SPACING_BOND_RATIO
+						&& axis.length()<ctab.getAverageBondLength()*HASH_MAX_CENTER_SPACING_BOND_RATIO
+						&& a.absCosTheta(b)>HASH_MIN_BAR_PARALLEL_COSINE && a.absCosTheta(axis)<HASH_MAX_BAR_AXIS_COSINE;
+			}).stream().filter(group->group.size()>=HASH_MIN_STROKES).forEach(group->{
+				Point2D[] ends=GeomUtil.getPairOfFarthestPoints(group.stream()
+						.map(ShapeWrapper::centerOfBounds).collect(Collectors.toList()));
+				Line2D axis=new Line2D.Double(ends[0],ends[1]);
+				double length=ends[0].distance(ends[1]);
+				if(length<ctab.getAverageBondLength()*HASH_MIN_GROUP_LENGTH_BOND_RATIO || length>ctab.getAverageBondLength()*HASH_MAX_GROUP_LENGTH_BOND_RATIO
+						|| group.stream().anyMatch(s->axis.ptLineDist(s.centerOfBounds())>ctab.getAverageBondLength()*HASH_MAX_CENTER_AXIS_OFFSET_BOND_RATIO))return;
+				ShapeWrapper shape=ShapeWrapper.of(group.stream().map(ShapeWrapper::getShape).collect(GeomUtil.joined()));
+				// Keep a complete existing group when OCR identifies only its smaller bars.
+				if(maybeDashCollection.stream().anyMatch(s->s.contains(shape.centerOfBounds())
+						&& GeomUtil.area(s.getBounds())>=GeomUtil.area(shape.getBounds())))return;
+				maybeDashCollection.removeIf(s->s.contains(shape.centerOfBounds()) || shape.contains(s.centerOfBounds()));
+				maybeDashCollection.add(shape);
+				hashAxes.put(shape,LineWrapper.of(axis));
+			});
+			for(ShapeWrapper dash:maybeDashCollection){
+				LineWrapper axis=hashAxes.getOrDefault(dash,dash.findLongestSplittingLine());
+				long transverse=hashStrokes.stream().filter(s->dash.contains(s.centerOfBounds()))
+						.filter(s->Math.abs(axis.cosTheta(s.findLongestSplittingLine()))<HASH_MAX_CLEANUP_BAR_AXIS_COSINE).count();
+				if(transverse<HASH_MIN_STROKES)continue;
+				new ArrayList<>(ctab.getNodes()).stream()
+						.filter(n->n.getEdgeCount()<=2 && dash.contains(n.getPoint()))
+						.filter(n->n.getEdges().stream().noneMatch(e->!e.getDashed()
+								&& e.getOrder()==1 && e.getEdgeLength()>ctab.getAverageBondLength()*HASH_MIN_PRESERVED_SOLID_BOND_RATIO
+								&& !likelyOCRNonBond.stream().anyMatch(s->s.contains(e.getOtherNode(n).getPoint()))))
+						.filter(n->!likelyOCRNonBond.stream().anyMatch(s->s.contains(n.getPoint())))
+						.forEach(ctab::removeNodeAndEdges);
+			}
 			likelyOCRAll.stream()
 			            .filter(p->maybeDashCollection.stream().filter(ds->ds.contains(p.centerOfBounds())).findAny().isPresent())
 			            .collect(Collectors.toList())
@@ -2941,18 +3122,49 @@ public class StructureImageExtractor {
 					String val = tt.v().v();
 					List<ShapeWrapper> contains = tt.v().k();
 					ShapeWrapper parent=tt.k();
+					if("CH".equals(val) && contains.size()==2){
+						// Recover a subscript touching a nearby bond without absorbing that bond.
+						ShapeWrapper h=contains.get(1);
+						ShapeWrapper subscript=ShapeWrapper.of(new Rectangle2D.Double(
+								h.getBounds().getMaxX()+h.getHeight()*METHYL_CROP_GAP_HEIGHT_RATIO,
+								h.getBounds().getMinY()+h.getHeight()*METHYL_SUBSCRIPT_TOP_HEIGHT_RATIO,
+								h.getHeight()*METHYL_SUBSCRIPT_CROP_WIDTH_RATIO,h.getHeight()*METHYL_SUBSCRIPT_CROP_HEIGHT_RATIO));
+						boolean[] three={false};
+						processOCRShape(socr[0],subscript,bitmap,(shape,match)->{
+							three[0]=!match.isEmpty() && match.get(0).k()=='3' && match.get(0).v().doubleValue()>METHYL_MIN_OCR_CONFIDENCE;
+						});
+						if(three[0])val="CH3";
+					}
+					if("HO".equals(val) && contains.size()==2){
+						// Crowded labels can put a methyl C just below the hydroxyl H.
+						ShapeWrapper h=contains.get(0);
+						ShapeWrapper methyl=ShapeWrapper.of(new Rectangle2D.Double(
+								h.getBounds().getMinX()-h.getHeight()*CROWDED_METHYL_LEFT_HEIGHT_RATIO,
+								h.getBounds().getMinY()+h.getHeight()*CROWDED_METHYL_TOP_HEIGHT_RATIO,h.getHeight(),h.getHeight()));
+						boolean[] carbon={false};
+						processOCRShape(socr[0],methyl,bitmap,(shape,match)->{
+							carbon[0]=!match.isEmpty() && match.get(0).k()=='C' && match.get(0).v().doubleValue()>METHYL_MIN_OCR_CONFIDENCE;
+						});
+						if(carbon[0]){
+							bestGuessOCR.put(methyl,"CH3");
+							growLikelyOCR.add(methyl.growShapeBounds(RECOVERED_GLYPH_PADDING_PX));
+							growLikelyOCRNonBond.add(methyl.growShapeBounds(RECOVERED_GLYPH_PADDING_PX));
+							parent=contains.get(1);
+							val="O";
+						}
+					}
 					// A subscript 2 can touch the following H in an NH2HCl label,
 					// making that pair look like a tall U. Recover the salt only
 					// when the separate, aligned chlorine stem is also present.
 					if(val.matches("N[Hh][Uu][Cc]") && contains.size()==4
-							&& contains.get(2).getHeight()>1.2*contains.get(1).getHeight()){
+							&& contains.get(2).getHeight()>HYDROCHLORIDE_MIN_MERGED_GLYPH_HEIGHT_RATIO*contains.get(1).getHeight()){
 						ShapeWrapper c=contains.get(3);
 						ShapeWrapper stem=ocrAttempt.keySet().stream()
 								.filter(s->s.getBounds().getMinX()>c.getBounds().getMaxX()
-										&& s.getBounds().getMinX()-c.getBounds().getMaxX()<0.5*c.getWidth())
-								.filter(s->s.getWidth()<0.25*c.getHeight()
-										&& Math.abs(s.getHeight()-c.getHeight())<0.2*c.getHeight()
-										&& Math.abs(s.getBounds().getMinY()-c.getBounds().getMinY())<0.2*c.getHeight())
+										&& s.getBounds().getMinX()-c.getBounds().getMaxX()<HYDROCHLORIDE_MAX_STEM_GAP_WIDTH_RATIO*c.getWidth())
+								.filter(s->s.getWidth()<HYDROCHLORIDE_MAX_STEM_WIDTH_HEIGHT_RATIO*c.getHeight()
+										&& Math.abs(s.getHeight()-c.getHeight())<HYDROCHLORIDE_MAX_STEM_ALIGNMENT_HEIGHT_RATIO*c.getHeight()
+										&& Math.abs(s.getBounds().getMinY()-c.getBounds().getMinY())<HYDROCHLORIDE_MAX_STEM_ALIGNMENT_HEIGHT_RATIO*c.getHeight())
 								.findFirst().orElse(null);
 						if(stem!=null){
 							bestGuessOCR.put(GeomUtil.add(contains.get(0),contains.get(1)),"NH2");
@@ -4004,6 +4216,28 @@ public class StructureImageExtractor {
 				}
 			}			
 			if(DEBUG)logState(27,"add atom labels and computable groups");
+			pruneMethylLabelBonds(ctab,bestGuessOCR);
+			// Removing hash vertices must not discard a terminal halogen label.
+			for(Map.Entry<ShapeWrapper,String> label:bestGuessOCR.entrySet()){
+				BranchNode atom=BranchNode.interpretOCRStringAsAtom2(label.getValue());
+				if(atom==null || !Arrays.asList("Br","Cl","F").contains(atom.getSymbol())
+						|| !ctab.getAllNodesInsideShape(label.getKey(),0.1).isEmpty())continue;
+				Point2D end=label.getKey().centerOfBounds();
+				Node start=ctab.getNodes().stream().filter(n->"C".equals(n.getSymbol()) && n.getValanceTotal()==3)
+						.filter(n->n.getPoint().distance(end)<ctab.getAverageBondLength()*HALOGEN_MAX_RECOVERY_BOND_RATIO)
+						.filter(n->{
+							LineWrapper bond=LineWrapper.of(new Line2D.Double(n.getPoint(),end));
+							return hashStrokes.stream().filter(s->bond.getLine().ptSegDist(s.centerOfBounds())<ctab.getAverageBondLength()*HALOGEN_MAX_HASH_AXIS_OFFSET_BOND_RATIO
+									&& bond.absCosTheta(s.findLongestSplittingLine())<HASH_MAX_BAR_AXIS_COSINE).count()>=HASH_MIN_STROKES;
+						}).min(Comparator.comparingDouble(n->n.getPoint().distanceSq(end))).orElse(null);
+				if(start!=null){
+					Node terminal=ctab.addNode(end).setSymbol(atom.getSymbol());
+					ctab.addEdge(start.getIndex(),terminal.getIndex(),1).setDashed(true);
+				}
+			}
+			mergeCarbonylStrokeEndpoints(ctab);
+			mergeHydroxylStrokeEndpoints(ctab);
+			removeInteriorOxygenEndpoints(ctab);
 			restoreCarbonylConnections(ctab,linesJoined);
 			
 			
@@ -4853,7 +5087,7 @@ public class StructureImageExtractor {
 								//Looks very promising
 								dashShapes.add(bshape.growShapeNPoly(2,12));
 								
-								LineWrapper lw = bshape.findLongestSplittingLine();
+								LineWrapper lw = hashAxes.getOrDefault(bshape,bshape.findLongestSplittingLine());
 								Point2D[] pts=new Point2D[]{lw.getLine().getP1(),lw.getLine().getP2()};
 								List<Node> forN1=ctab.getNodes()
 								    .stream()
@@ -4993,6 +5227,7 @@ public class StructureImageExtractor {
 				ctab.standardCleanEdges();
 			}
 			if(DEBUG)logState(39,"find and add floating dashed methyl groups, and tweak/assign dashed bonds that are well-behaved");
+			removeInteriorOxygenEndpoints(ctab);
 			removeHashMarkTriangles(ctab, bestGuessOCR.entrySet().stream()
 					.filter(t->"/".equals(t.getValue()) || "\\".equals(t.getValue()))
 					.map(t->t.getKey().growShapeNPoly(2,12)).collect(Collectors.toList()));
@@ -5044,6 +5279,11 @@ public class StructureImageExtractor {
 							                   .filter(sl->sl.contains(c))
 							                   .findAny()
 							                   .isPresent();
+							isDotted=isDotted || (!isDash.isPresent() && e.getOrder()==1 && !e.isRingEdge()
+									&& (("O".equals(e.getRealNode1().getSymbol()) && e.getRealNode1().getEdgeCount()==1)
+											|| ("O".equals(e.getRealNode2().getSymbol()) && e.getRealNode2().getEdgeCount()==1))
+									&& (e.getRealNode1().getEdgeCount()>=3 || e.getRealNode2().getEdgeCount()>=3)
+									&& hasRegularGaps(bitmap,useLine.getLine()));
 							if(isDotted){
 								e.setDashed(true);
 								centerOfExplicitDashes.add(e.getCenterPoint());
@@ -5151,9 +5391,9 @@ public class StructureImageExtractor {
 				//TODO: we need something for thick bonds which are _not_ strictly wedges, but are meant to be
 				//wedges.
 				// Short, sharply tapered wedges need not be twice as thick as plain bonds.
-				double thicknessRatio=Math.abs(wl)>0.9 && !e.isRingEdge()
+				double thicknessRatio=Math.abs(wl)>SHORT_WEDGE_MIN_TAPER_CORRELATION && !e.isRingEdge()
 						&& (couldBeStereoCenter.test(e.getRealNode1()) || couldBeStereoCenter.test(e.getRealNode2()))
-						&& s.getOnPixels()>s.getArea()*0.75 ? 1.6 : 1.9;
+						&& s.getOnPixels()>s.getArea()*SHORT_WEDGE_MIN_FILL_FRACTION ? SHORT_WEDGE_MIN_THICKNESS_RATIO : WEDGE_MIN_THICKNESS_RATIO;
 				if(s.getAverageThickness()>averageThickness*thicknessRatio){
 					if(s.getOnPixels()>s.getArea()*0.5 && s.pctOfHull()>0.5){
 						
@@ -5269,6 +5509,7 @@ public class StructureImageExtractor {
 						}
 					});
 			if(DEBUG)logState(44,"add dashed bond to nodes that are close enough and have 2 or more small shapes along the line between them");
+			pruneMethylLabelBonds(ctab,bestGuessOCR);
 			
 			ctab.getEdges()
 			    .stream()
@@ -6125,6 +6366,14 @@ public class StructureImageExtractor {
 		if(DEBUG)logState(59,"attempt to rescue ocr shapes which are around a node but may have been disconnected due to internal or external thresholding");
 
 		removeDuplicateCarbonylEndpoints(ctab);
+		// An amide carbonyl plus neighboring hashes can resemble an 8/B glyph.
+		// The neutral, four-valent center is carbon rather than boron.
+		ctab.getNodes().stream()
+				.filter(n->"B".equals(n.getSymbol()) && n.getCharge()==0
+						&& n.getEdgeCount()==3 && n.getValanceTotal()==4)
+				.filter(n->n.getNeighborNodes().stream().anyMatch(t->t.v().getOrder()==2 && "O".equals(t.k().getSymbol())))
+				.filter(n->n.getNeighborNodes().stream().anyMatch(t->t.v().getOrder()==1 && "N".equals(t.k().getSymbol())))
+				.forEach(n->n.setSymbol("C"));
 		
 		ctab.getNodes()
 			.stream()
@@ -6174,6 +6423,123 @@ public class StructureImageExtractor {
 	
 	
 	
+	private static boolean hasRegularGaps(Bitmap bitmap, Line2D line){
+		// A hydroxyl glyph may touch its hashes, leaving only one polygon.
+		// Require several substantial black and white runs along the bond itself.
+		int steps=(int)GeomUtil.length(line);
+		if(steps<DASH_GAPS_MIN_LINE_LENGTH_PX)return false;
+		List<Integer> black=new ArrayList<>(), white=new ArrayList<>();
+		boolean previous=false;
+		int run=0;
+		for(int i=DASH_GAPS_START_TRIM_PX;i<steps-DASH_GAPS_END_TRIM_PX;i++){
+			boolean on=bitmap.get((int)Math.round(line.getX1()+(line.getX2()-line.getX1())*i/steps),
+					(int)Math.round(line.getY1()+(line.getY2()-line.getY1())*i/steps));
+			if(run>0 && on!=previous){
+				(previous?black:white).add(run);
+				run=0;
+			}
+			previous=on;
+			run++;
+		}
+		if(run>0)(previous?black:white).add(run);
+		int on=black.stream().mapToInt(Integer::intValue).sum();
+		return black.stream().filter(n->n>=DASH_GAPS_MIN_RUN_LENGTH_PX).count()>=DASH_GAPS_MIN_BLACK_RUNS && white.stream().filter(n->n>=DASH_GAPS_MIN_RUN_LENGTH_PX).count()>=DASH_GAPS_MIN_WHITE_RUNS
+				&& on>steps*DASH_GAPS_MIN_BLACK_FRACTION && on<steps*DASH_GAPS_MAX_BLACK_FRACTION
+				&& black.stream().allMatch(n->n<steps*DASH_GAPS_MAX_BLACK_RUN_FRACTION) && white.stream().allMatch(n->n<steps*DASH_GAPS_MAX_WHITE_RUN_FRACTION);
+	}
+
+	private static void removeInteriorOxygenEndpoints(ConnectionTable table){
+		// A hash endpoint can survive as a dangling carbon on an existing O-C bond.
+		Set<Node> remove=new HashSet<>();
+		double abl=table.getAverageBondLength();
+		for(Node oxygen:table.getNodes()){
+			if(!"O".equals(oxygen.getSymbol()) || oxygen.getEdgeCount()!=2 || oxygen.getValanceTotal()!=2)continue;
+			for(Node ghost:oxygen.getNeighborNodes().stream().map(t->t.k()).collect(Collectors.toList())){
+				if(!"C".equals(ghost.getSymbol()) || ghost.getEdgeCount()!=1)continue;
+				Node target=oxygen.getNeighborNodes().stream().map(t->t.k()).filter(n->n!=ghost).findFirst().get();
+				Line2D bond=new Line2D.Double(oxygen.getPoint(),target.getPoint());
+				if("C".equals(target.getSymbol()) && target.getEdgeCount()>=3
+						&& oxygen.distanceTo(ghost)<oxygen.distanceTo(target)*OXYGEN_MAX_INTERIOR_ENDPOINT_FRACTION
+						&& bond.ptSegDist(ghost.getPoint())<abl*OXYGEN_MAX_INTERIOR_AXIS_OFFSET_BOND_RATIO)remove.add(ghost);
+			}
+		}
+		remove.forEach(table::removeNodeAndEdges);
+	}
+
+	private static void pruneMethylLabelBonds(ConnectionTable table, Map<ShapeWrapper,String> labels){
+		// Explicit methyl labels have one external bond. Text strokes can create
+		// another; retain the bond extending furthest beyond the label.
+		labels.forEach((shape,label)->{
+			if(!label.matches("[cC]H3|H3[cC]"))return;
+			for(Node node:table.getAllNodesInsideShape(shape,0.1)){
+				if(!"C".equals(node.getSymbol()) || node.getEdgeCount()<2)continue;
+				Edge keep=node.getEdges().stream().max(Comparator.comparingDouble(e->
+						GeomUtil.getLinesNotInsideSW(e.getLine(),Collections.singletonList(shape)).stream()
+								.mapToDouble(GeomUtil::length).max().orElse(0))).get();
+				new ArrayList<>(node.getEdges()).stream().filter(e->e!=keep).forEach(table::removeEdge);
+			}
+		});
+	}
+
+	private static void mergeHydroxylStrokeEndpoints(ConnectionTable table){
+		// A crowded hydroxyl/hash group can duplicate the carbon beside a carbonyl.
+		boolean merged;
+		do{
+			merged=false;
+			double abl=table.getAverageBondLength();
+			outer:for(Node ghost:table.getNodes()){
+				if(!"C".equals(ghost.getSymbol()) || ghost.getEdgeCount()!=2
+						|| ghost.getEdges().stream().anyMatch(e->e.getOrder()!=1))continue;
+				Node oxygen=ghost.getNeighborNodes().stream().map(t->t.k())
+						.filter(n->"O".equals(n.getSymbol()) && n.getEdgeCount()==1).findFirst().orElse(null);
+				if(oxygen==null)continue;
+				Node anchor=ghost.getNeighborNodes().stream().map(t->t.k()).filter(n->n!=oxygen).findFirst().get();
+				if(!"C".equals(anchor.getSymbol()) || !anchor.getNeighborNodes().stream()
+						.anyMatch(t->t.v().getOrder()==2 && "O".equals(t.k().getSymbol())))continue;
+				for(Node candidate:anchor.getNeighborNodes().stream().map(t->t.k()).collect(Collectors.toList())){
+					if(candidate==ghost || !"C".equals(candidate.getSymbol()) || candidate.getEdgeCount()!=3
+							|| candidate.distanceTo(ghost)>abl*HYDROXYL_MAX_ENDPOINT_MERGE_BOND_RATIO)continue;
+					double length=oxygen.distanceTo(candidate);
+					Line2D bond=new Line2D.Double(oxygen.getPoint(),candidate.getPoint());
+					if(length<abl*HYDROXYL_MIN_REPAIRED_BOND_RATIO || length>abl*HYDROXYL_MAX_REPAIRED_BOND_RATIO || oxygen.distanceTo(ghost)>length*HYDROXYL_MAX_GHOST_POSITION_FRACTION
+							|| bond.ptSegDist(ghost.getPoint())>abl*HYDROXYL_MAX_GHOST_AXIS_OFFSET_BOND_RATIO)continue;
+					table.mergeNodes(candidate.getIndex(),ghost.getIndex(),(a,b)->a);
+					table.standardCleanEdges();
+					merged=true;
+					break outer;
+				}
+			}
+		}while(merged);
+	}
+
+	private static void mergeCarbonylStrokeEndpoints(ConnectionTable table){
+		// Reunite the two stroke endpoints when they were assigned separate carbons.
+		boolean merged;
+		do{
+			merged=false;
+			double abl=table.getAverageBondLength();
+			outer:for(Node carbon:table.getNodes()){
+				if(!"C".equals(carbon.getSymbol()) || carbon.getCharge()!=0)continue;
+				for(Edge co:carbon.getEdges()){
+					if(co.getOrder()!=2 || !"O".equals(co.getOtherNode(carbon).getSymbol()))continue;
+					for(Node other:table.getNodes()){
+						if(other==carbon || !"C".equals(other.getSymbol()) || other.getCharge()!=0
+								|| other.getEdgeCount()<1 || other.getEdgeCount()>3
+								|| other.getEdges().stream().anyMatch(e->e.getOrder()>1)
+								|| other.distanceTo(carbon)>abl*CARBONYL_MAX_ENDPOINT_MERGE_BOND_RATIO)continue;
+						Line2D gap=new Line2D.Double(carbon.getPoint(),other.getPoint());
+						if(other.distanceTo(carbon)>abl*CARBONYL_DIRECT_ENDPOINT_MERGE_BOND_RATIO
+								&& Math.abs(GeomUtil.cosTheta(co.getLine(),gap))>CARBONYL_MAX_ENDPOINT_GAP_COSINE)continue;
+						table.mergeNodesAverage(carbon.getIndex(),other.getIndex());
+						table.standardCleanEdges();
+						merged=true;
+						break outer;
+					}
+				}
+			}
+		}while(merged);
+	}
+
 	private static void restoreCarbonylConnections(ConnectionTable table, List<LineWrapper> segments){
 		// Carbonyl strokes can displace the perceived carbon slightly from the
 		// junction on a longer segment. Recover its bond to a separate fragment
@@ -6190,12 +6556,12 @@ public class StructureImageExtractor {
 				if(component.contains(other) || !"C".equals(other.getSymbol()) || other.getCharge()!=0
 						|| other.getEdgeCount()!=3 || other.getValanceTotal()!=3)continue;
 				double distance=carbonyl.distanceTo(other);
-				if(distance<abl*0.7 || distance>abl*1.3)continue;
+				if(distance<abl*CARBONYL_MIN_RECONNECTION_BOND_RATIO || distance>abl*CARBONYL_MAX_RECONNECTION_BOND_RATIO)continue;
 				Line2D bond=new Line2D.Double(carbonyl.getPoint(),other.getPoint());
-				boolean supported=segments.stream().anyMatch(s->s.length()>distance*0.8
-						&& s.getLine().ptSegDist(carbonyl.getPoint())<abl*0.2
-						&& s.getLine().ptSegDist(other.getPoint())<abl*0.2
-						&& Math.abs(GeomUtil.cosTheta(s.getLine(),bond))>0.98);
+				boolean supported=segments.stream().anyMatch(s->s.length()>distance*CARBONYL_MIN_SUPPORT_SEGMENT_LENGTH_RATIO
+						&& s.getLine().ptSegDist(carbonyl.getPoint())<abl*CARBONYL_MAX_SUPPORT_OFFSET_BOND_RATIO
+						&& s.getLine().ptSegDist(other.getPoint())<abl*CARBONYL_MAX_SUPPORT_OFFSET_BOND_RATIO
+						&& Math.abs(GeomUtil.cosTheta(s.getLine(),bond))>CARBONYL_MIN_SUPPORT_ALIGNMENT_COSINE);
 				if(supported && table.getBondsThatCross(carbonyl,other).isEmpty()){
 					table.addEdge(carbonyl.getIndex(),other.getIndex(),1);
 					break;
@@ -6211,25 +6577,25 @@ public class StructureImageExtractor {
 		double abl=table.getAverageBondLength();
 		Set<Node> remove=new HashSet<>();
 		for(Edge dash:table.getEdges()){
-			if(!dash.getDashed() || dash.getOrder()!=1 || dash.getEdgeLength()<0.7*abl
-					|| dash.getEdgeLength()>1.4*abl)continue;
+			if(!dash.getDashed() || dash.getOrder()!=1 || dash.getEdgeLength()<HASH_TRIANGLE_MIN_DASH_BOND_RATIO*abl
+					|| dash.getEdgeLength()>HASH_TRIANGLE_MAX_DASH_BOND_RATIO*abl)continue;
 			Line2D axis=dash.getLine();
 			for(Node center:Arrays.asList(dash.getRealNode1(),dash.getRealNode2())){
-				if(!"C".equals(center.getSymbol()) || center.getCharge()!=0 || center.getEdgeCount()<5)continue;
+				if(!"C".equals(center.getSymbol()) || center.getCharge()!=0 || center.getEdgeCount()<HASH_TRIANGLE_MIN_CENTER_DEGREE)continue;
 				Node other=dash.getOtherNode(center);
 				List<Node> candidates=center.getNeighborNodes().stream()
 						.filter(t->t.v().getOrder()==1).map(t->t.k())
 						.filter(n->n!=other && "C".equals(n.getSymbol()) && n.getCharge()==0 && n.getEdgeCount()==2)
-						.filter(n->n.distanceTo(center)<0.85*abl)
-						.filter(n->axis.ptSegDist(n.getPoint())<0.25*abl)
-						.filter(n->n.distanceTo(center)>0.15*dash.getEdgeLength()
-								&& n.distanceTo(other)>0.15*dash.getEdgeLength())
+						.filter(n->n.distanceTo(center)<HASH_TRIANGLE_MAX_ENDPOINT_DISTANCE_BOND_RATIO*abl)
+						.filter(n->axis.ptSegDist(n.getPoint())<HASH_TRIANGLE_MAX_AXIS_OFFSET_BOND_RATIO*abl)
+						.filter(n->n.distanceTo(center)>HASH_TRIANGLE_MIN_TIP_CLEARANCE_FRACTION*dash.getEdgeLength()
+								&& n.distanceTo(other)>HASH_TRIANGLE_MIN_TIP_CLEARANCE_FRACTION*dash.getEdgeLength())
 						.filter(n->hashMarks.stream().anyMatch(s->s.contains(n.getPoint())))
 						.collect(Collectors.toList());
 				for(int i=0;i<candidates.size();i++){
 					for(int j=i+1;j<candidates.size();j++){
 						Node a=candidates.get(i), b=candidates.get(j);
-						if(a.distanceTo(b)<0.45*abl && a.getBondTo(b).isPresent()){
+						if(a.distanceTo(b)<HASH_TRIANGLE_MAX_BASE_LENGTH_BOND_RATIO*abl && a.getBondTo(b).isPresent()){
 							remove.add(a);
 							remove.add(b);
 						}
@@ -6253,7 +6619,7 @@ public class StructureImageExtractor {
 				Node duplicate=oxygen.getNeighborNodes().stream()
 						.filter(t->t.v().getOrder()==1 && "C".equals(t.k().getSymbol()))
 						.map(t->t.k()).filter(n->n.getEdgeCount()==1)
-						.filter(n->n.distanceTo(carbonyl)<table.getAverageBondLength()*0.35)
+						.filter(n->n.distanceTo(carbonyl)<table.getAverageBondLength()*CARBONYL_MAX_DANGLING_ENDPOINT_BOND_RATIO)
 						.findFirst().orElse(null);
 				if(duplicate!=null){
 					// Two strokes of the same carbonyl were kept as separate endpoints.

@@ -140,9 +140,11 @@ public class MoleculeTest {
 	public static List<Object[]> data(){
 		List<Object[]> list = new ArrayList<>();
 		for(String[] files:new String[][]{
+				{"HX2YJ5Z225.png","HX2YJ5Z225.mol"},
+				{"4LG8TX93ZE.png","4LG8TX93ZE.mol"},
 				{"3F3PH4SV2K.png","3F3PH4SV2K.mol"},
 				{"abc.png","WU4EE5PP38.mol"}}){
-			list.add(new Object[]{"attachedFluorineOrMissingCarbonylBond-"+files[0], new TestSpec("moleculeTest/"+files[0], c->{
+			list.add(new Object[]{"ocrRegression-"+files[0], new TestSpec("moleculeTest/"+files[0], c->{
 				Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
 						new File(MoleculeTest.class.getResource("/moleculeTest/"+files[1]).toURI()).toPath()),
 						java.nio.charset.StandardCharsets.UTF_8));
