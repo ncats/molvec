@@ -2911,6 +2911,25 @@ public class StructureImageExtractor {
 					String val = tt.v().v();
 					List<ShapeWrapper> contains = tt.v().k();
 					ShapeWrapper parent=tt.k();
+					// A subscript 2 can touch the following H in an NH2HCl label,
+					// making that pair look like a tall U. Recover the salt only
+					// when the separate, aligned chlorine stem is also present.
+					if(val.matches("N[Hh][Uu][Cc]") && contains.size()==4
+							&& contains.get(2).getHeight()>1.2*contains.get(1).getHeight()){
+						ShapeWrapper c=contains.get(3);
+						ShapeWrapper stem=ocrAttempt.keySet().stream()
+								.filter(s->s.getBounds().getMinX()>c.getBounds().getMaxX()
+										&& s.getBounds().getMinX()-c.getBounds().getMaxX()<0.5*c.getWidth())
+								.filter(s->s.getWidth()<0.25*c.getHeight()
+										&& Math.abs(s.getHeight()-c.getHeight())<0.2*c.getHeight()
+										&& Math.abs(s.getBounds().getMinY()-c.getBounds().getMinY())<0.2*c.getHeight())
+								.findFirst().orElse(null);
+						if(stem!=null){
+							bestGuessOCR.put(GeomUtil.add(contains.get(0),contains.get(1)),"NH2");
+							bestGuessOCR.put(GeomUtil.add(contains.get(2),GeomUtil.add(c,stem)),"HCl");
+							continue;
+						}
+					}
 					// Adjacent hash marks can be grouped with O as two vertical strokes.
 					if(val.matches("[oO][Il1]{2}") && contains.size()==3){
 						val="O";
@@ -3827,6 +3846,9 @@ public class StructureImageExtractor {
 					//ideally this is only 1 node
 					nlist.forEach(n->{
 						n.setSymbol(actual.getSymbol());
+						if("NH2".equals(sym) && actual.getCharge()==0 && n.getEdgeCount()==1){
+							n.getEdges().forEach(e->e.setOrder(1));
+						}
 					});
 					
 					//ctab.setNodeToSymbol(s, actual.getSymbol());
@@ -6108,7 +6130,15 @@ public class StructureImageExtractor {
 				       .forEach(Edge::setToAromatic);
 		       });
 		
-		if(DEBUG)logState(60,"set aromatic bonds");		
+		// Salt labels were excluded from bond perception; retain them as
+		// disconnected components after the orphan-node cleanup passes.
+		bestGuessOCR.forEach((shape,label)->{
+			BranchNode atom=BranchNode.interpretOCRStringAsAtom2(label);
+			if(atom!=null && atom.isRealNode() && !atom.isLinkable()){
+				ctab.addNode(shape.centerOfBounds()).setSymbol(atom.getSymbol()).setCharge(atom.getCharge());
+			}
+		});
+		if(DEBUG)logState(60,"set aromatic bonds");
 	}
 	
 	
