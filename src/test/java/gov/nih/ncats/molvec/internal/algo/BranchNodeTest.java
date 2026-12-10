@@ -12,6 +12,14 @@ import org.junit.Test;
 
 import gov.nih.ncats.molvec.internal.algo.BranchNode.TokenTree;
 public class BranchNodeTest {
+	@Test
+	public void hydrochlorideIsSeparateFromTheMolecule(){
+		BranchNode salt=BranchNode.interpretOCRStringAsAtom2("HCl");
+		assertEquals("Cl",salt.getSymbol());
+		assertTrue(!salt.isLinkable());
+		assertTrue(!salt.hasChildren());
+		assertTrue(BranchNode.interpretOCRStringAsAtom2("Cl").isLinkable());
+	}
 	
 	@Test
 	public void commonAtomsShouldGetCorrectReading(){

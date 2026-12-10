@@ -1691,6 +1691,9 @@ NUMERIC_SYMBOL	[<Numeric>+]	???
 		parsingRules.add(TemplateTokenParsingRule.fromTokenShorthand("NORMAL_NH", "NH", "[<N><H>]", ()->{
 			return of("N");
 		}));
+		parsingRules.add(TemplateTokenParsingRule.fromTokenShorthand("HYDROCHLORIDE", "HCl", "[<H><Cl>]", ()->{
+			return new BranchNode("Cl").setLinkable(false);
+		}));
 		parsingRules.add(TemplateTokenParsingRule.fromTokenShorthand("NORMAL_NH2", "NH2", "[<N><H><2>]", ()->{
 			return of("N");
 		}));

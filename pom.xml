@@ -7,7 +7,7 @@
   <groupId>gov.nih.ncats</groupId>
   <artifactId>molvec</artifactId>
   <packaging>jar</packaging>
-  <version>0.9.11</version>
+  <version>1.0.1</version>
   <name>MolVec</name>
 
 
@@ -65,30 +65,12 @@
         <url>https://github.com/ncats/molvec</url>
     </scm>
 
-    <distributionManagement>
-        <snapshotRepository>
-            <id>ossrh</id>
-            <url>https://oss.sonatype.org/content/repositories/snapshots</url>
-        </snapshotRepository>
-        <repository>
-            <id>ossrh</id>
-            <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-        </repository>
-    </distributionManagement>
-
     <properties>
     <java.version>1.8</java.version>
     <maven.compiler.plugin.version>3.8.1</maven.compiler.plugin.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.source>1.8</maven.compiler.source>
     <maven.compiler.target>1.8</maven.compiler.target>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <commonsFileuploadVersion>1.2.1</commonsFileuploadVersion>
-    <commonsIoVersion>2.3</commonsIoVersion>
-    <log4jVersion>1.2.16</log4jVersion>
-    <commonsLang3Version>3.1</commonsLang3Version>
-    <downloadLabel>Beta</downloadLabel>
-    <gae.version>1.6.5</gae.version>
     <deploy.dir>binaries</deploy.dir>
   </properties>
   
@@ -102,7 +84,7 @@
     <dependency>
         <groupId>com.twelvemonkeys.imageio</groupId>
         <artifactId>imageio-tiff</artifactId>
-        <version>3.6</version>
+        <version>3.15.3</version>
     </dependency>
     <dependency>
         <groupId>gov.nih.ncats</groupId>
@@ -118,7 +100,7 @@
     <dependency>
         <groupId>gov.nih.ncats</groupId>
         <artifactId>molwitch-cdk</artifactId>
-        <version>1.0.26</version>
+        <version>1.0.28</version>
         <scope>test</scope>
 </dependency>
 
@@ -181,51 +163,6 @@
     </build>
 <profiles>
     <profile>
-        <id>ossrh</id>
-        <build>
-            <plugins>
-                <plugin>
-                    <groupId>org.sonatype.plugins</groupId>
-                    <artifactId>nexus-staging-maven-plugin</artifactId>
-                    <version>1.6.7</version>
-                    <extensions>true</extensions>
-                    <configuration>
-                        <serverId>ossrh</serverId>
-                        <nexusUrl>https://oss.sonatype.org/</nexusUrl>
-                        <autoReleaseAfterClose>true</autoReleaseAfterClose>
-                    </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-source-plugin</artifactId>
-                    <version>2.2.1</version>
-                    <executions>
-                        <execution>
-                            <id>attach-sources</id>
-                            <goals>
-                                <goal>jar-no-fork</goal>
-                            </goals>
-                        </execution>
-                    </executions>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-javadoc-plugin</artifactId>
-                    <version>3.1.1</version>
-                    <executions>
-                        <execution>
-                            <id>attach-javadocs</id>
-                            <goals>
-                                <goal>jar</goal>
-                            </goals>
-                        </execution>
-                    </executions>
-                </plugin>
-
-            </plugins>
-        </build>
-    </profile>
-    <profile>
         <id>release-signing</id>
         <activation>
             <property>
@@ -236,24 +173,6 @@
 
         <build>
             <plugins>
-                <plugin>
-                    <groupId>org.projectlombok</groupId>
-                    <artifactId>lombok-maven-plugin</artifactId>
-                    <version>1.18.20.0</version>
-                    <executions>
-                        <execution>
-                            <phase>generate-sources</phase>
-                            <goals>
-                                <goal>delombok</goal>
-                            </goals>
-                            <configuration>
-                                <sourceDirectory>${project.basedir}/src/main/java</sourceDirectory>
-                                <outputDirectory>${project.build.directory}/generated-sources/delombok</outputDirectory>
-                                <addOutputDirectory>false</addOutputDirectory>
-                            </configuration>
-                        </execution>
-                    </executions>
-                </plugin>
                 <plugin>
                     <groupId>org.sonatype.central</groupId>
                     <artifactId>central-publishing-maven-plugin</artifactId>
@@ -279,8 +198,8 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.1.1</version>
                     <configuration>
-                        <sourcepath>${project.build.directory}/generated-sources/delombok</sourcepath>
                         <additionalparam>-Xdoclint:none</additionalparam>
                         <additionalOptions>-Xdoclint:none</additionalOptions>
                         <additionalJOption>-Xdoclint:none</additionalJOption>

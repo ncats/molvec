@@ -6,6 +6,7 @@ import java.io.*;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -138,6 +139,45 @@ public class MoleculeTest {
 	@Parameterized.Parameters(name = "{0}")
 	public static List<Object[]> data(){
 		List<Object[]> list = new ArrayList<>();
+		for(String[] files:new String[][]{
+				{"K88H5VH59C.png","K88H5VH59C.mol"},
+				{"K88H5VH59C.browser.jpg","K88H5VH59C.mol"},
+				{"HX2YJ5Z225.png","HX2YJ5Z225.mol"},
+				{"4LG8TX93ZE.png","4LG8TX93ZE.mol"},
+				{"3F3PH4SV2K.png","3F3PH4SV2K.mol"},
+				{"abc.png","WU4EE5PP38.mol"}}){
+			list.add(new Object[]{"ocrRegression-"+files[0], new TestSpec("moleculeTest/"+files[0], c->{
+				Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
+						new File(MoleculeTest.class.getResource("/moleculeTest/"+files[1]).toURI()).toPath()),
+						java.nio.charset.StandardCharsets.UTF_8));
+				assertEquals(expected.getFormula(), c.getFormula());
+				assertEquals(Inchi.asStdInchi(expected).getKey(), Inchi.asStdInchi(c).getKey());
+			})});
+		}
+		list.add(new Object[]{"overlappingAmineHydrochloride", new TestSpec("moleculeTest/R4D6UE52NG.png", c->{
+			Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
+					new File(MoleculeTest.class.getResource("/moleculeTest/R4D6UE52NG.mol").toURI()).toPath()),
+					java.nio.charset.StandardCharsets.UTF_8));
+			assertEquals(expected.getFormula(), c.getFormula());
+			assertEquals(Inchi.asStdInchi(expected).getKey(), Inchi.asStdInchi(c).getKey());
+		})});
+		// Include the exact JPEG sent by the browser to the GSRS OCR endpoint.
+		for(String image:Arrays.asList("KC3YD6UR34.png", "KC3YD6UR34.browser.jpg")){
+			list.add(new Object[]{"epimedinCarbonylAndHydroxylLabels-"+image, new TestSpec("moleculeTest/"+image, c->{
+				Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
+						new File(MoleculeTest.class.getResource("/moleculeTest/KC3YD6UR34.mol").toURI()).toPath()),
+						java.nio.charset.StandardCharsets.UTF_8));
+				assertEquals(expected.getFormula(), c.getFormula());
+				assertEquals(Inchi.asStdInchi(expected).getKey(), Inchi.asStdInchi(c).getKey());
+			})});
+		}
+		list.add(new Object[]{"hydrogenNearRingVertex", new TestSpec("moleculeTest/SPU5UE5JV7.png", c->{
+			Chemical expected = Chemical.parseMol(new String(Files.readAllBytes(
+					new File(MoleculeTest.class.getResource("/moleculeTest/SPU5UE5JV7.mol").toURI()).toPath()),
+					java.nio.charset.StandardCharsets.UTF_8));
+			assertEquals(expected.getFormula(), c.getFormula());
+			assertEquals(Inchi.asStdInchi(expected).getKey(), Inchi.asStdInchi(c).getKey());
+		})});
 
 		list.add(new Object[]{"fluoxetineWikiTest", new TestSpec("moleculeTest/fluoxetine.png", c-> assertEquals("C17H18F3NO",c.getFormula()))});
 		list.add(new Object[]{"reallyHardPeptideTest", new TestSpec("moleculeTest/peptideFragment.png", c-> {
